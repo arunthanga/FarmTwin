@@ -124,10 +124,8 @@
       "notes": "Mainline after filter" }
   ],
   "weather": {
-    "nearest_imd_station_id": "43066", "nearest_imd_station_name": "Palakkad",
-    "distance_km": 12.3, "nasa_power_lat": 10.6521, "nasa_power_lon": 76.6401,
     "design_rainfall_mm_year": 850, "design_eto_mm_day_peak": 5.8,
-    "design_eto_mm_day_annual_avg": 4.1, "preferred_source": "open_meteo_era5"
+    "design_eto_mm_day_annual_avg": 4.1, "preferred_source": "on_farm_aws"
   },
   "design_constraints": {
     "max_velocity_ms": 1.8, "min_emitter_pressure_kpa": 70, "max_emitter_pressure_kpa": 350,

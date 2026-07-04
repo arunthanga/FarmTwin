@@ -6,12 +6,12 @@ pump, valves, and nutrient dosing — wirelessly and solar-powered.
 
 > **Design principle: edge-first.** The decision engine runs locally so irrigation /
 > fertigation keep working through rural connectivity gaps. The cloud is the
-> authoritative store, forecaster, and dashboard — not in the real-time control loop.
+> authoritative store, aggregator, and dashboard — not in the real-time control loop.
 
 ```mermaid
 flowchart TB
   subgraph cloud [Cloud tier]
-    wx["Weather APIs: NASA POWER, Open-Meteo, IMD, GEFS"] --> agg["Aggregate + ET forecast + history"]
+    wx["On-farm AWS + rain gauge (relayed from edge)"] --> agg["Aggregate + ET + climate history"]
     agg --> dash["Dashboard, alerts, schedules, OTA, device registry"]
   end
   dash -->|"MQTT/TLS over 4G/NB-IoT"| edge
@@ -31,23 +31,24 @@ flowchart TB
 
 ## E1. Cloud tier
 
-Ingests public weather ([17-...](17-weather-data-integration.md)), stores history, runs
-the ET forecast, hosts the dashboard/alerts + device registry, and pushes
-schedules/setpoints and OTA firmware to the edge over MQTT (4G/NB-IoT). Multi-site
-authoritative store; deliberately outside the real-time loop.
+Ingests on-farm sensor/AWS data relayed from the edge
+([17-...](17-weather-data-integration.md)), stores history, aggregates ET, hosts the
+dashboard/alerts + device registry, and pushes schedules/setpoints and OTA firmware to
+the edge over MQTT (4G/NB-IoT). Multi-site authoritative store; deliberately outside the
+real-time loop.
 
 ## E2. Edge decision engine (when + how long)
 
 Runs on a farm gateway (Raspberry Pi-class SBC or industrial RTU). It fuses cloud
-forecast + setpoints with live field sensors and runs FAO-56 + GGA locally; works
-offline from cached weather and reconciles when the cloud returns.
+setpoints with live field sensors and runs FAO-56 + GGA locally; works offline from
+cached sensor data and reconciles when the cloud returns.
 
 **Decision logic:**
 
 ```
 TRIGGER irrigation ON when:
     Dr >= MAD * TAW          (root-zone depletion from soil-moisture + FAO-56)
-    AND forecast rain < threshold within horizon
+    AND no recent rain above threshold on the on-farm rain gauge
     AND inside the allowed irrigation window
     AND source available (sump level / inlet pressure OK)
 

@@ -317,15 +317,17 @@ move to C++ only if multi-site real-time demands it.
 (2008) Battle of the Water Sensor Networks (placement benchmark). *Latest:* information-theory
 placement, *Sensors* 22(2) 443 (2022); Branisavljević et al. (2011) sensor data validation.
 
-### 4.14 Weather data — `weather/` · **Planned**
+### 4.14 Weather data — `weather/` · **Planned (sensor-only this phase)**
 
-- `R-WX-1` Default to free feeds with a documented **source precedence**: on-farm AWS →
-  **NASA POWER** (radiation gap-fill / history) / **Open-Meteo** (forecast) → IMD → GEFS/ERA5;
-  feed FAO-56 ET0 and look-ahead scheduling.
+- `R-WX-1` Source weather/climate **only from on-farm sensors** (AWS, rain gauge,
+  soil-moisture probes) this phase; the source precedence collapses to on-farm sensor →
+  last-known-good → model estimate, feeding FAO-56 ET0. **External cloud/API feeds
+  (NASA POWER, Open-Meteo, IMD, GEFS/ERA5) and forecast-based look-ahead scheduling are
+  out of scope** and deferred to a later phase.
 
-**Technology:** **Python** provider adapters; self-hostable Open-Meteo for offline.
-**White papers:** NASA POWER docs + "ETo from POWER", *Agronomy* 11(10) 2077 (2021);
-Open-Meteo (CC BY 4.0). *Latest:* Saminathan et al. (2021) GEFS precipitation forecast.
+**Technology:** **Python** on-farm sensor adapters; offline-first with local cache.
+**White papers:** FAO-56 / ASCE-EWRI ET references (see §4.12). *Deferred:* NASA POWER,
+Open-Meteo, GEFS/ERA5 public-feed integration.
 
 ### 4.15 Edge / IoT / control — `edge/`, `control/`, `cloud/` · **Planned**
 
@@ -465,7 +467,7 @@ and the demo).
 | Optimizer | `optimize.py` | **Planned** | pymoo NSGA-II/III |
 | Digital twin / assimilation | `assimilation.py` | **Partial** | Iterated-EKF parameter calibration from sensor pressures/flows, QC fail-safe + innovation gating + governed write-back; EnKF deferred |
 | QC | `quality.py` | **Done** | B1-B6 + Hampel; `ioos_qc` optional backend |
-| Weather providers | `weather/` | **Planned** | POWER/Open-Meteo/IMD |
+| Weather providers | `weather/` | **Planned** | On-farm sensors only (external feeds deferred) |
 | Edge / IoT / control | `edge/`, `control/`, `cloud/` | **Planned** | LoRa, MQTT, solar |
 | EPANET `.inp` I/O | `preprocess.py` | **Partial** | WNTR-backed when installed; minimal built-in parser fallback |
 | FreeCAD workbench | — | **Planned** | JSON round-trip → viewer → workbench |
@@ -527,5 +529,6 @@ and [engine/docs/16](engine/docs/16-annotated-bibliography.md).
 - IOOS QARTOD; Hampel (1974), doi:10.1080/01621459.1974.10482962; Ostfeld et al. (2008) BWSN.
 
 **Weather / IoT (§4.14–4.15)**
-- NASA POWER + ETo from POWER, *Agronomy* 11(10) 2077 (2021); Open-Meteo (CC BY 4.0).
+- Weather/climate is sensor-sourced this phase (on-farm AWS); external public feeds
+  deferred. ETo methodology per FAO-56 / ASCE-EWRI (§4.12).
 - LoRaWAN IN865; OASIS MQTT v5; Eclipse Sparkplug B; W3C Web of Things; CoAP (RFC 7252).

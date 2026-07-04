@@ -346,19 +346,20 @@ Each zone is an irrigated area served by one valve and one emitter type.
 
 ### 4.7 Weather (`weather`)
 
+Weather/climate is sourced from **on-farm sensors** this phase; external feeds
+(IMD/NASA POWER/Open-Meteo) are out of scope, so `preferred_source` is a sensor source
+and there are no external-station reference fields.
+
 ```json
 {
-  "nearest_imd_station_id": "43066",
-  "nearest_imd_station_name": "Palakkad",
-  "distance_km": 12.3,
-  "nasa_power_lat": 10.6521,
-  "nasa_power_lon": 76.6401,
   "design_rainfall_mm_year": 850,
   "design_eto_mm_day_peak": 5.8,
   "design_eto_mm_day_annual_avg": 4.1,
-  "preferred_source": "open_meteo_era5"
+  "preferred_source": "on_farm_aws"
 }
 ```
+
+**`preferred_source` allowed values:** `on_farm_aws`, `aws`
 
 ### 4.8 Design Constraints (`design_constraints`)
 
@@ -558,7 +559,7 @@ All FTS JSON inputs are validated on ingest (both local save and cloud upload) a
 | V11 | `zone.emitter_layout.operating_pressure_kpa` must be 30–600 | Emitter pressure out of range |
 | V12 | At least one `zone` must be defined | No irrigation zones defined |
 | V13 | `design_constraints.min_eu_pct` must be 70–100 | EU target out of range |
-| V14 | `weather.preferred_source` must be a known value | Unknown weather source |
+| V14 | `weather.preferred_source` must be an on-farm sensor source (`on_farm_aws`/`aws`) | Unknown weather source |
 | V15 | All GPS coordinates: lat –90 to 90, lon –180 to 180 | GPS coordinate out of range |
 | V16 | `zone.crop.type` must be from the allowed crop list | Unknown crop type |
 | V17 | Attachment `id` references must exist in `attachments` array | Broken attachment reference |
@@ -743,10 +744,8 @@ A minimal valid FTS JSON for the 15-acre pilot farm (6.07 ha net cultivated), co
   ],
 
   "weather": {
-    "nearest_imd_station_id": "43066", "nearest_imd_station_name": "Palakkad",
-    "distance_km": 12.3, "nasa_power_lat": 10.6521, "nasa_power_lon": 76.6401,
     "design_rainfall_mm_year": 850, "design_eto_mm_day_peak": 5.8,
-    "design_eto_mm_day_annual_avg": 4.1, "preferred_source": "open_meteo_era5"
+    "design_eto_mm_day_annual_avg": 4.1, "preferred_source": "on_farm_aws"
   },
 
   "design_constraints": {

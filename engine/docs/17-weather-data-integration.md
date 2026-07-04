@@ -1,75 +1,63 @@
-# 17 — Weather Data Integration (free & paid)
+# 17 — Weather Data (on-farm sensors only, this phase)
 
-Public weather feeds complement the on-farm AWS
-([13-...](13-sensors-and-instrumentation.md) §B4): they (a) gap-fill any missing AWS
-variable, (b) cover farms without a full AWS, and (c) supply forecasts for predictive
-scheduling. A **source-precedence layer** picks the best available source per variable
-and tags provenance + quality.
+> **Scope decision (current phase):** weather and climate inputs come **only from
+> on-farm sensors** (the AWS in [13-...](13-sensors-and-instrumentation.md) §B4 plus the
+> rain gauge and soil-moisture probes). **External cloud/API weather feeds are out of
+> scope** — we do **not** pull from NASA POWER, Open-Meteo, IMD APIs, GEFS or ERA5. See
+> §4 for what this defers.
 
-## 1. FAO-56 input -> instrument -> public fallback
+## 1. FAO-56 inputs come from on-farm instruments
 
 Every Penman-Monteith input ([12-...](12-solver-mathematics.md) §A5) is sourced from a
-physical instrument first, then a public feed:
+physical instrument on the farm:
 
-| PM variable | Primary instrument | Public-data fallback |
-| --- | --- | --- |
-| T_mean, T_min, T_max | AWS thermometer | NASA POWER `T2M*`, Open-Meteo, IMD |
-| RH / e_a | hygrometer | NASA POWER `RH2M`, Open-Meteo |
-| u2 (wind @ 2 m) | anemometer + wind vane | NASA POWER `WS2M`, Open-Meteo |
-| Rn / Rs (radiation) | pyranometer | NASA POWER `ALLSKY_SFC_SW_DWN` (key gap-fill) |
-| rainfall (effective P) | rain gauge | NASA POWER, IMD GKMS, Open-Meteo |
-| theta (soil water) | soil-moisture sensor | OpenWeather AgroMonitoring soil layer |
+| PM variable | On-farm instrument |
+| --- | --- |
+| T_mean, T_min, T_max | AWS thermometer |
+| RH / e_a | hygrometer |
+| u2 (wind @ 2 m) | anemometer + wind vane |
+| Rn / Rs (radiation) | pyranometer |
+| rainfall (effective P) | rain gauge |
+| theta (soil water) | soil-moisture sensor |
 
-**Radiation is the variable farmers least often measure**, yet it dominates ET — so
-NASA POWER `ALLSKY_SFC_SW_DWN` is the default Rs source when no pyranometer is present.
+**Radiation dominates ET**, so a pyranometer on the AWS is required for a reliable Rs; if
+one is not installed, ET is flagged lower-confidence rather than gap-filled from an
+external feed (see §4).
 
-## 2. Providers
-
-| Provider | Cost | Strengths | Latency / use |
-| --- | --- | --- | --- |
-| **NASA POWER** | Free | Satellite/reanalysis daily, AG community (T2M, RH2M, WS2M, ALLSKY_SFC_SW_DWN, precip); best free **solar** source | 2-7 day latency -> historical + gap-fill, not real-time control |
-| **Open-Meteo** | Free, no key (CC BY 4.0) | Forecast to 16 days + ERA5 archive from 1940; hourly T, RH, wind, radiation, soil; self-hostable (AGPL) | **default forecast feed**; offline-capable |
-| **OpenWeather + AgroMonitoring** | Free tier + paid | Current/forecast weather; satellite NDVI + soil moisture/temp by field polygon (paid) | where ground soil sensors are sparse |
-| **IMD GKMS / Agromet-DSS / Meghdoot** | Free (official India) | Block/district agromet advisories + observations | local authoritative source; credibility/partnership |
-| **ECMWF/Copernicus ERA5, NOAA GEFS** | Free | Reanalysis / ensemble forecast | bias-corrected ET forecasting (ties to Mitra's GEFS work, [15-...](15-iitpkd-collaboration-brief.md)) |
-| Visual Crossing, Tomorrow.io, WeatherAPI | Paid | Higher resolution / SLAs | drop-in providers behind the same interface |
-
-### NASA POWER access (reference)
-
-```
-GET https://power.larc.nasa.gov/api/temporal/daily/point
-    ?parameters=T2M,T2M_MAX,T2M_MIN,RH2M,WS2M,ALLSKY_SFC_SW_DWN,PRECTOTCORR
-    &community=AG&latitude=<lat>&longitude=<lon>
-    &start=YYYYMMDD&end=YYYYMMDD&format=JSON
-```
-
-## 3. Source-precedence layer
+## 2. Source-precedence layer (sensors only)
 
 ```
 for each variable, each timestep:
     pick first available, QC-passing source in priority order:
-        on-farm sensor (B6 pass)  >  configured public source  >  last-known-good  >  model estimate
+        on-farm sensor (B6 pass)  >  last-known-good  >  model estimate
     record { value, source, quality_flag, fetched_at }
 ```
 
-Forecasts (Open-Meteo / GEFS) drive look-ahead scheduling (e.g., skip irrigation before
-forecast rain — [18-...](18-iot-control-architecture.md) §E2). All public values pass the
-same B6 QC checks ([13-...](13-sensors-and-instrumentation.md)) and cross-checks (e.g.,
-gauge rain vs forecast) before use.
+All values pass the same B6 QC checks ([13-...](13-sensors-and-instrumentation.md)). With
+no external feed in the cascade, a sensor gap falls back to last-known-good and then a
+conservative model estimate, both tagged so downstream logic can lower confidence.
 
-## 4. Module
+## 3. Module
 
-A planned `weather/` provider layer: one adapter per source mapping to a **common
-schema** (variable names, units), with a cache + offline mode for connectivity gaps.
-Adapters: `nasapower`, `openmeteo`, `openweather_agro`, `imd_gkms`, `era5_gefs`. The
-layer feeds [`fao56.py`](../FarmTwin/fao56.py) and the twin
+A planned `weather/` provider layer maps each **on-farm source** to a **common schema**
+(variable names, units) with a cache + offline mode for connectivity gaps. For this phase
+the only adapters are on-farm sensor sources (`aws` / `on_farm_aws`). The layer feeds
+[`fao56.py`](../FarmTwin/fao56.py) and the twin
 ([14-...](14-digital-twin-data-assimilation.md)).
 
-## 5. References
+## 4. Deferred (out of scope this phase)
 
-- NASA POWER API docs (power.larc.nasa.gov); daily ETo from POWER, *Agronomy* 2021,
-  11(10), 2077.
-- Open-Meteo API (open-meteo.com) — CC BY 4.0, ERA5 + forecast.
-- OpenWeather AgroMonitoring — satellite NDVI/soil API.
-- IMD Gramin Krishi Mausam Seva (GKMS) / Agromet-DSS / Meghdoot.
-- Copernicus ERA5; NOAA GEFS.
+The following external public feeds are intentionally **not** integrated now and may be
+revisited in a later phase:
+
+- **NASA POWER** — satellite/reanalysis daily (T, RH, wind, solar, precip); would have
+  been the radiation gap-fill and historical climate source.
+- **Open-Meteo** — free forecast + ERA5 archive; would have been the forecast feed.
+- **IMD GKMS / Agromet-DSS** — official India agromet advisories/observations.
+- **ECMWF/Copernicus ERA5, NOAA GEFS** — reanalysis / ensemble forecast.
+- **OpenWeather + AgroMonitoring** — satellite NDVI + soil layer.
+
+Because no forecast feed is available, look-ahead scheduling (e.g. skipping irrigation
+ahead of predicted rain) is **not** part of this phase; irrigation decisions rely on
+measured root-zone depletion and the on-farm rain gauge
+([18-...](18-iot-control-architecture.md) §E2).
