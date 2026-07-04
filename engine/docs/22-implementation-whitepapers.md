@@ -189,19 +189,17 @@ https://doi.org/10.1061/(ASCE)0733-9496(2008)134:6(556)
 
 ---
 
-## 10. Weather data — `weather/`
+## 10. Weather data — `weather/` (on-farm sensors only, this phase)
 
-### [ESSENTIAL] NASA POWER + "ETo from POWER" (Agronomy 2021)
-NASA POWER provides free global daily T, RH, wind, **solar radiation** and precipitation
-(AG community) suitable for FAO-56; the paper validates reference ETo computed from POWER
-reanalysis. We use POWER as the default radiation gap-fill and historical climate source.
-API docs: https://power.larc.nasa.gov/docs/ ; validation paper:
+This phase sources all weather/climate variables from **on-farm sensors** (AWS, rain
+gauge, soil-moisture probes) — see [17-weather-data-integration.md](17-weather-data-integration.md).
+**External cloud/API feeds are out of scope** (no NASA POWER, Open-Meteo, IMD, GEFS or
+ERA5).
+
+### [SUPPORTING] "ETo from POWER" (Agronomy 2021) — methodology only
+Cited for the FAO-56 ET methodology (validation of reference ETo against station data);
+we do **not** ingest NASA POWER as a data source in this phase.
 https://www.mdpi.com/2073-4395/11/10/2077
-
-### [SUPPORTING] Open-Meteo API
-Free (no-key, CC BY 4.0) forecast + ERA5 archive with hourly T, RH, wind, radiation and
-soil variables; our default forecast feed and self-hostable for offline use.
-https://open-meteo.com/en/docs
 
 ---
 

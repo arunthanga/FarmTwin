@@ -172,16 +172,12 @@ _CROP_TYPES = frozenset(
         "other",
     }
 )
+# This phase sources weather/climate only from on-farm sensors. External
+# cloud/API feeds (NASA POWER, Open-Meteo, IMD, GEFS, ERA5) are out of scope.
 _WEATHER_SOURCES = frozenset(
     {
-        "open_meteo",
-        "open_meteo_era5",
-        "nasa_power",
-        "imd",
         "aws",
         "on_farm_aws",
-        "gefs",
-        "era5",
     }
 )
 

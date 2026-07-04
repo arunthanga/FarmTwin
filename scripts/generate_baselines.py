@@ -40,7 +40,7 @@ def generate_fao56_baseline() -> None:
         "_note": "Regenerate with: python scripts/generate_baselines.py --fao56",
         "cumulative_et0_mm": 168.0,
         "dr_initial_mm": 40.0,
-        "daily_inputs": []  # populated by NASA POWER fetch in production
+        "daily_inputs": []  # populated from on-farm AWS logs in production
     }
     out = BASELINES_DIR / "fao56_june_palakkad_baseline.json"
     out.write_text(json.dumps(baseline, indent=2))

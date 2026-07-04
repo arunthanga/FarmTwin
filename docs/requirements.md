@@ -302,7 +302,7 @@ The shared engine (`engine/FarmTwin`) is the single versioned library that both 
 - Allen, Pereira, Raes & Smith (1998) FAO Irrigation & Drainage Paper 56 https://www.fao.org/4/x0490e/x0490e00.htm: **the global standard** — Penman-Monteith ET₀ equation, dual crop coefficient (Kcb + Ke), soil-evaporation balance (Kr, few, Kcmax), water-stress coefficient Ks, root-zone water balance (TAW, RAW, MAD). Read chapters 2–4 and 6–8.
 - ASCE-EWRI (2005) doi:10.1061/9780784408056: standardized form with fixed Cn/Cd constants for grass (ETos) and alfalfa (ETrs); removes inter-regional ambiguity; our canonical ET₀ mode
 - Thorp (2022) pyfao56 *SoftwareX*: independent Python implementation for cross-check
-- NASA POWER ETo validation (*Agronomy* 2021, 11(10), 2077): validates POWER-derived ET₀ against station data — our default radiation gap-fill
+- NASA POWER ETo validation (*Agronomy* 2021, 11(10), 2077): validates satellite-derived ET₀ against station data (methodology reference only; not used as a data source this phase)
 
 **Functional requirements (existing + extensions):**
 
@@ -442,28 +442,29 @@ All six must pass for PASS flag. Any failure → SUSPECT or FAIL; FAIL data excl
 
 ---
 
-## 10. Weather Data Integration
+## 10. Weather Data (on-farm sensors only, this phase)
 
-**Technology:** Python 3.11 async HTTP client (httpx). Source precedence managed in weather/ module with automatic fallback cascade.
+**Scope:** weather/climate is sourced **only from on-farm sensors** this phase. External
+cloud/API weather feeds are **out of scope** (no IMD API, Open-Meteo, NASA POWER, GEFS or
+ERA5).
+
+**Technology:** Python `weather/` module reading on-farm sensor sources; offline-first
+with local cache. No outbound HTTP weather client.
 
 **Source precedence (highest to lowest priority):**
 
-1. On-farm AWS (Campbell Scientific or Davis instruments) — real-time, highest spatial accuracy
-2. Nearby IMD AWS station (within 10 km) — real-time via IMD API
-3. Open-Meteo ERA5 reanalysis + forecast https://open-meteo.com/en/docs — free, no API key, CC BY 4.0; hourly T, RH, wind, radiation, soil; self-hostable for offline use
-4. NASA POWER reanalysis https://power.larc.nasa.gov/docs/ — free global daily T, RH, wind, solar radiation, precipitation for agriculture community; default radiation gap-fill and historical climate source
-
-**Reference:**
-- NASA POWER ETo validation (*Agronomy* 2021, 11(10), 2077 https://www.mdpi.com/2073-4395/11/10/2077): validates POWER-derived ET₀ against station measurements across tropical/subtropical Asia
+1. On-farm AWS (Campbell Scientific or Davis instruments) + rain gauge — highest spatial accuracy
+2. Last-known-good cached sensor value
+3. Conservative model estimate (flagged lower-confidence)
 
 **Functional requirements:**
 
-- Hourly fetch from primary source; 6-hour fetch from fallback sources
-- Missing variables filled in order of the precedence cascade
-- Each weather variable carries a `source_tag` and `quality_flag` passed to FAO-56 inputs
-- ET₀ input bias offsets (A0 live parameters) correct systematic differences between sources
-- 5-day forecast used by edge decision engine for rain prediction in irrigation trigger logic
-- Historical weather archive (ERA5, 30+ years) used by Studio for design-climate statistics (P-exceedance irrigation requirement)
+- All weather variables read from on-farm sensors; each carries a `source_tag` and `quality_flag` passed to FAO-56 inputs
+- Missing variables fall back to last-known-good, then model estimate — never to an external feed
+- No forecast-driven look-ahead scheduling this phase (no external forecast source)
+
+**Deferred (later phase):** IMD API, Open-Meteo (ERA5 + forecast), NASA POWER, GEFS/ERA5
+integration and their design-climate/forecast features.
 
 ---
 

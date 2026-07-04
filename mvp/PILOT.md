@@ -7,7 +7,7 @@ it on the real farm so the demo numbers become defensible field evidence.
 - Divide the 15 acres into the same zone mesh used in the app (start coarse:
   8-16 zones by soil type / crop / emitter line).
 - Place 1 soil-moisture sensor per representative zone (capacitive, ~Rs.1-2k each)
-  + 1 small weather station / use IMD + open ET data for the Chittur grid.
+  + 1 small on-farm weather station (AWS + rain gauge) for the Chittur grid.
 - Log emitter flow rates and irrigation events (start: manual logbook is fine).
 
 ## 2. Calibrate the solver
@@ -34,6 +34,6 @@ it on the real farm so the demo numbers become defensible field evidence.
 | --- | --- |
 | Zone mesh | Soil/crop/emitter blocks of the farm |
 | Water-balance solver | Calibrated against soil-moisture sensors |
-| Climate scenario | IMD/open weather + ET for Chittur |
+| Climate scenario | On-farm weather station + ET for Chittur |
 | "Twin-optimized" strategy | The daily recommendation farmers act on |
 | Comparison table | The two-block field trial result |
