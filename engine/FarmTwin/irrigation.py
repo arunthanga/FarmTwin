@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from .crop_day import compute
 from .fao56 import Soil, gross_irrigation_depth
 from .forecast import check_age, number, validate
 
@@ -35,7 +36,9 @@ def initialize(z, now):
     positive(z["flow_lph"])
     number(z["efficiency"], 1e-6, 1)
     number(z["rain_fraction"], 0, 1)
-    for duration, kc in z["stages"]:
+    if ("stages" in z) == ("fao56" in z):
+        raise ValueError("Choose either stages or fao56")
+    for duration, kc in z.get("stages", []):
         if isinstance(duration, bool) or not isinstance(duration, int) or duration <= 0:
             raise ValueError("Expected positive integer stage length")
         number(kc)
@@ -69,21 +72,28 @@ def predict(farm, snapshot, now):
     ):
         raise ValueError("Expected distinct zone names")
     states = {k: initialize(z, local) for k, z in zones.items()}
+    surface = {k: z.get("fao56", {}).get("de_mm") for k, z in zones.items()}
     output = []
     for day in snapshot["days"]:
         rows = []
         for name, z in zones.items():
             taw, raw, dr = states[name]
-            kc = coefficient(z, day["date"])
-            etc = kc * day["et0_mm"]
             rain = day["rain_mm"] * z["rain_fraction"]
-            demand = max(0, dr + etc - rain)
+            if "fao56" in z:
+                details = compute(z, day, taw, dr, surface[name], rain)
+                raw = details.get("raw_mm", raw)
+            else:
+                kc = coefficient(z, day["date"])
+                details = {"kc": kc, "etc_mm": kc * day["et0_mm"]}
+            etc = details["etc_mm"]
+            supply = rain + details.get("rise_mm", 0)
+            demand = max(0, dr + etc - supply)
             projected = min(taw, demand)
             rows.append(
                 {
                     "zone": name,
-                    "kc": kc,
-                    "etc_mm": etc,
+                    **details,
+                    "drainage_mm": max(0, supply - dr - etc),
                     "effective_rain_mm": rain,
                     "verify_rain": rain > 0 and (dr + etc) / raw >= TRIGGER_RATIO,
                     "initial_mm": dr,
@@ -99,7 +109,8 @@ def predict(farm, snapshot, now):
             name = row["zone"]
             z = zones[name]
             flow = z["flow_lph"]
-            net = row["projected_mm"] if row["urgency"] >= TRIGGER_RATIO else 0
+            fallow = row.get("mode") == "fallow"
+            net = row["projected_mm"] if not fallow and row["urgency"] >= TRIGGER_RATIO else 0
             litres = gross_irrigation_depth(net, z["efficiency"]) * z["area_m2"]
             served = min(litres, (end - cursor) * flow / 60) if flow <= capacity else 0
             if served:
@@ -114,9 +125,17 @@ def predict(farm, snapshot, now):
                 )
                 cursor = finish
             remaining = max(0, row["projected_mm"] - served * z["efficiency"] / z["area_m2"])
+            if "surface_before_irrigation_mm" in row:
+                applied = served * z["efficiency"] / z["area_m2"]
+                surface[name] = max(
+                    0, row["surface_before_irrigation_mm"] - applied / z["fao56"]["wetted"]
+                )
+                row["surface_closing_mm"] = surface[name]
             taw, raw, _ = states[name]
             states[name] = taw, raw, remaining
             reason = "below_threshold" if not net else "refill"
+            if fallow:
+                reason = "fallow"
             if served < litres:
                 reason = "pump_limit" if flow > capacity else "window_limit"
             row.update(

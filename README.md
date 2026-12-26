@@ -1,5 +1,9 @@
 # FarmTwin — Agri Digital Twin for Precision Irrigation
 
+Start with the [user manual](docs/guides/USER.md), follow a two-zone example in the
+[plain-language code guide](docs/guides/CODE.md), or explore the
+[FAO-56 chapter notes](docs/guides/FAO56.md). The daily planner issues advice only.
+
 [![CI](https://github.com/arunthanga/FarmTwin/actions/workflows/ci.yml/badge.svg)](https://github.com/arunthanga/FarmTwin/actions/workflows/ci.yml)
 
 **Pilot site:** 15-acre rain-shadow farm, Eruthempathy, Chittur, Palakkad, Kerala  

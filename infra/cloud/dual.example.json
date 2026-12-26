@@ -1,0 +1,22 @@
+{
+  "mode": "dual",
+  "lengths": [
+    15,
+    30,
+    65,
+    30
+  ],
+  "kcb": [
+    0.15,
+    1.1,
+    0.25
+  ],
+  "ze_m": 0.1,
+  "de_mm": 5,
+  "rew_mm": 9,
+  "wetted": 0.5,
+  "height_m": 0.4,
+  "wind_2m": 2,
+  "rhmin": 45,
+  "organic_cover": 0.5
+}

@@ -50,6 +50,7 @@ def test_batch_workflow(tmp_path, monkeypatch, capsys):
 
     cli("weather")
     cli("plan")
+    assert "18:00  south  161.7 min  6,468.7" in cli("report")
     assert json.loads(cli("status"))["pending"] == 2
     assert json.loads(cli("latest"))["plan"]["days"][0]["sequence"][0]["zone"] == "south"
     cli("backup", "--file", str(backup))

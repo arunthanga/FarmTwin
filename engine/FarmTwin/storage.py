@@ -81,7 +81,16 @@ def make_plan(db, farm, now):
         "sown stages measured_at quality theta"
     ).split()
     inputs = {k: farm[k] for k in fields}
-    inputs["zones"] = [{k: z[k] for k in zone_fields} for z in farm["zones"]]
+    model_fields = (
+        "mode lengths kc kcb wetted ze_m de_mm rew_mm wind_2m rhmin "
+        "height_m lai_mid organic_cover rise_mm"
+    ).split()
+    inputs["zones"] = []
+    for z in farm["zones"]:
+        record = {k: z[k] for k in zone_fields if k in z}
+        if "fao56" in z:
+            record["fao56"] = {k: z["fao56"][k] for k in model_fields if k in z["fao56"]}
+        inputs["zones"].append(record)
     append(
         db, farm["farm"], "plan", now, {"forecast_id": forecast_id, "inputs": inputs, "plan": plan}
     )

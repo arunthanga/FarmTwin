@@ -89,7 +89,7 @@ runs on the field MCUs.
 | Transient / water hammer (MOC) | **C++** (explicit time-stepping), optional **CUDA/GPU** for large nets | Many nodes × thousands of timesteps; tight loop |
 | Surface irrigation (zero-inertia) | **C++** (implicit Preissmann + nonlinear solve/timestep) | Robust nonlinear solve each step; reuse with Python bindings |
 | Soil water (Richards) | **Python prototype** (SciPy ODE / method-of-lines) → **C++** per-zone kernel | Validate fast in Python; C++ when many zones run live |
-| FAO-56 ET / crop water | **Python** (done) | Lightweight; runs on edge SBC; no need for C++ |
+| FAO-56 ET / crop water | Python | Daily planner and station checks implemented. See §4.8 for limits |
 | Component CFD (offline) | **OpenFOAM (C++)** on HPC, scripted via **PyFoam**; **preCICE** for FSI | Only place 3-D CFD earns its cost; outputs cached as curves |
 | Design optimizer | **Python** (`pymoo` NSGA-II/III) orchestrating the C++ solver; surrogate models (Kriging/RBF/ANN) | Mature MO library; inner eval is the fast solver; surrogates cut cost |
 | Digital twin / assimilation | **Python (NumPy/SciPy)** EKF/EnKF → C++ if real-time at scale | Matrix-heavy but per-cycle, not per-iteration |
@@ -220,16 +220,54 @@ run live. Rationale: prototype/validate quickly, then optimize.
 - *Original:* Celia, Bouloutas & Zarba (1990) mass-conservative **Modified Picard**, *WRR* 26(7); van Genuchten (1980) retention/conductivity, *SSSAJ*.
 - *Latest improvements:* **openRE v1.0** — method-of-lines + off-the-shelf ODE solver + Solver-Flux-Output-Method, *Geosci. Model Dev.* 16:659 (2023); **adaptive L-scheme/Newton switching**, *Comput. Math. Appl.* (2023, doi:10.1016/j.camwa.2023.10.020); **semi-implicit 2nd-order** schemes for coupled water+solute, *Adv. Water Resour.* (2024); Šimůnek et al. HYDRUS (validation).
 
-### 4.8 Reference ET & crop water — FAO-56 / ASCE · `fao56.py` · **Done**
+### 4.8 Reference ET and crop water · Implemented daily methods and validation scope
 
-- `R-ET-1` Compute **FAO Penman–Monteith ET0**, the **dual crop coefficient** `(Kcb+Ke)`,
-  the soil-evaporation balance for `Ke`, the stress coefficient `Ks`, and the root-zone
-  water balance (TAW/RAW/MAD).
-- `R-ET-2` Support the **ASCE-EWRI standardized** form (fixed `Cn/Cd` for grass/alfalfa).
-- `R-ET-3` Crop coefficients/root depth/MAD come from the agronomy layer and advance by
-  growth stage in real time.
+Use [FAO Paper 56, 1998](https://www.fao.org/4/x0490e/x0490e00.htm#Contents) as
+the baseline. See the [chapter and annex guide](docs/guides/FAO56.md),
+[code walkthrough](docs/guides/CODE.md) and [operator manual](docs/guides/USER.md).
 
-**Technology:** **Python** (done) — lightweight enough for the edge SBC; cross-check vs **pyfao56**.
+- `R-ET-1` Chapters 1–4 and annexes 1–3. Keep depth in mm, pressure in kPa,
+  temperature in °C and area in m². Compute daily grass reference ET using
+  fao56.py and station.py. Support measured solar radiation or sunshine hours,
+  paired humidity or dew point, elevation, wind-height conversion, latitude and
+  day of year. Keep the station CLI separate from provider forecasts.
+- `R-ET-2` Offer the hourly equation with supplied heat flux, pan coefficient and
+  Hargreaves comparisons as explicit library calculations. Daily grass remains
+  the scheduling reference. ASCE tall reference, automated monthly aggregation
+  and complete pan lookup tables remain planned.
+- `R-ET-3` Chapters 5–6. Preserve existing combined stage values. Alternatively
+  use fao56.mode single with four positive periods and three Kc anchors. Interpolate
+  development and late stages and optionally correct climate. Reject missing days.
+  Require measured root depth for each run. Automatic growth of roots is pending.
+- `R-ET-4` Chapters 7–8 and annex 8. Dual mode computes basal Kcb, Kc maximum,
+  exposed wetted fraction, TEW, Kr and Ke. Require initial surface depletion and
+  REW. Set p = clamp(mad + 0.04 × (5 − potential ETc), 0.1, 0.8). Apply Ks only
+  to Kcb. Report potential and adjusted ET, drainage, stress, available water
+  threshold and post-allocation surface deficit. Credit effective rain before
+  stress and optional rise_mm to roots only. Apply net irrigation after ET.
+  Carry both deficits between forecast days. Do not deduct soil evaporation twice.
+- `R-ET-5` Chapters 9–11. Support optional mid-season LAI and organic cover.
+  Offer effective shade and contiguous-strip calculations as explicit helpers.
+  Fallow mode uses zero basal demand and never schedules a refill. Live cover
+  requires a crop profile. Snow, frozen ground, plastic mulch, dry-air advection
+  and salt transport require specialist review. Salinity yield screening remains
+  separate in agronomy.py. No automatic adjustment for these special conditions.
+- `R-ET-6` Annexes 4–7. Provide paired station regression, exposure and clear-sky
+  diagnostics, flagged dew estimation and initial coefficient estimation for
+  corrected soil capacities. Keep raw observations distinct. Human review covers
+  station homogeneity, instrumentation, gap filling and climate corrections.
+- `R-ET-7` Persist the chosen method and supported inputs alongside plan results
+  in SQLite and PostgreSQL JSON. No table change required. The runtime report
+  must screen the site and date and show allocations, shortfalls, rain checks
+  and stress. Display historical data only through explicit history commands.
+- `R-ET-8` Compare [tests](engine/tests/test_fao_guide.py) to FAO examples 18,
+  19, 21, 29–31, 41, 46 and annex 7. Verify partial service, rewetting, drainage,
+  curve endpoints, no irrigation on fallow land and reproducible stored inputs.
+  Require field validation before operational automation.
+
+**Technology decision.** Python standard-library maths and the existing FAO core
+keep calculations available offline. Parameter tables, soil calibration, seasonal
+root observations and management choices remain local responsibilities.
 
 **White papers**
 - *Original:* Allen, Pereira, Raes & Smith (1998) **FAO-56**; ASCE-EWRI (2005) Standardized Reference ET.
@@ -331,8 +369,9 @@ placement, *Sensors* 22(2) 443 (2022); Branisavljević et al. (2011) sensor data
   fractions and root depth Z in m, TAW = 1000(FC − WP)Z and initial depletion =
   1000(FC − θ)Z bounded to [0, TAW]. Select single Kc by days since sowing. Project
   depletion as previous closing depletion + Kc × ET₀ − effective rain, bounded to
-  [0, TAW]. Flag demand beyond TAW. These are potential crop needs. Retain the existing
-  dual Kcb/Ke stress simulation for calibrated studies.
+  [0, TAW]. Flag demand beyond TAW. These are potential crop needs. The
+  dual Kcb/Ke simulation is selectable through fao56.mode dual. In that mode use
+  adjusted ET and daily RAW per §4.8. Use fallow for bare soil without irrigation.
 - `R-IRR-2` At projected depletion ≥ MAD × TAW, request refill to field capacity.
   Rank by depletion / threshold, then zone ID. Gross litres = refill mm × m² /
   efficiency. Allocate 60 × litres / measured L/h minutes sequentially inside one
@@ -525,7 +564,7 @@ and the demo).
 | Emitters (PC + non-PC) | `emitters.py` | **Done** | EU/DU/CV |
 | Pre-processor (JSON + lateral generator) | `preprocess.py` | **Done** | JSON round-trip |
 | Post-processor (report + uniformity + duty/HP) | `postprocess.py` | **Done** | Plots optional |
-| FAO-56 ET / dual-Kc / balance | `fao56.py` | **Done** | ASCE form |
+| FAO-56 ET / dual-Kc / balance | `station.py`, `fao56.py`, `crop_day.py` | **Daily methods** | §4.8 documents assumptions and exclusions |
 | Zero-flow regularization | `headloss.py` / `components.py` | **Done** | Elhay–Simpson |Q| floor at `zero_flow_eps_m3s` in the pipe gradient |
 | Control valves PRV/PSV/FCV | `solver.py` | **Planned** | TCV + open/closed done |
 | Live parameters | `params.py` | **Done** | `ParameterSet` wired into solver/head-loss (A0); `LiveParameter` carries write-back provenance |
