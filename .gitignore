@@ -71,4 +71,9 @@ baselines/*.tmp
 attachments/
 *.log
 *.sqlite
+*.sqlite-*
+*.dump
+/infra/cloud/farm.json
+/infra/cloud/site.json
+/infra/cloud/*.env
 *.db

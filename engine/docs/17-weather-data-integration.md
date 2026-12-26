@@ -1,10 +1,7 @@
-# 17 — Weather Data (on-farm sensors only, this phase)
+# 17 — Station observations and cloud forecasts
 
-> **Scope decision (current phase):** weather and climate inputs come **only from
-> on-farm sensors** (the AWS in [13-...](13-sensors-and-instrumentation.md) §B4 plus the
-> rain gauge and soil-moisture probes). **External cloud/API weather feeds are out of
-> scope** — we do **not** pull from NASA POWER, Open-Meteo, IMD APIs, GEFS or ERA5. See
-> §4 for what this defers.
+Station measurements and predictions have independent paths. Sections 1–2 describe
+the observation design. Section 3 runs the advisory workflow.
 
 ## 1. FAO-56 inputs come from on-farm instruments
 
@@ -22,7 +19,7 @@ physical instrument on the farm:
 
 **Radiation dominates ET**, so a pyranometer on the AWS is required for a reliable Rs; if
 one is not installed, ET is flagged lower-confidence rather than gap-filled from an
-external feed (see §4).
+external feed.
 
 ## 2. Source-precedence layer (sensors only)
 
@@ -37,27 +34,63 @@ All values pass the same B6 QC checks ([13-...](13-sensors-and-instrumentation.m
 no external feed in the cascade, a sensor gap falls back to last-known-good and then a
 conservative model estimate, both tagged so downstream logic can lower confidence.
 
-## 3. Module
+## 3. Daily prediction runbook
 
-A planned `weather/` provider layer maps each **on-farm source** to a **common schema**
-(variable names, units) with a cache + offline mode for connectivity gaps. For this phase
-the only adapters are on-farm sensor sources (`aws` / `on_farm_aws`). The layer feeds
-[`fao56.py`](../FarmTwin/fao56.py) and the twin
-([14-...](14-digital-twin-data-assimilation.md)).
+For database-backed operation use the [Linux deployment guide](../../infra/cloud/README.md).
+The standalone CLI below remains available for file exchange and diagnostics.
 
-## 4. Deferred (out of scope this phase)
+From the repository root in a Python 3.12 environment with IANA timezone data, run
 
-The following external public feeds are intentionally **not** integrated now and may be
-revisited in a later phase:
+```sh
+python -m pip install .
+python engine/examples/predict_sequence.py
+```
 
-- **NASA POWER** — satellite/reanalysis daily (T, RH, wind, solar, precip); would have
-  been the radiation gap-fill and historical climate source.
-- **Open-Meteo** — free forecast + ERA5 archive; would have been the forecast feed.
-- **IMD GKMS / Agromet-DSS** — official India agromet advisories/observations.
-- **ECMWF/Copernicus ERA5, NOAA GEFS** — reanalysis / ensemble forecast.
-- **OpenWeather + AgroMonitoring** — satellite NDVI + soil layer.
+The example uses fixed synthetic dates, weather and two wheat zones. Copy the
+example's expanded `site` and `farm` objects as JSON for real use. Replace all
+illustrative values. Never refresh timestamps on old readings.
 
-Because no forecast feed is available, look-ahead scheduling (e.g. skipping irrigation
-ahead of predicted rain) is **not** part of this phase; irrigation decisions rely on
-measured root-zone depletion and the on-farm rain gauge
-([18-...](18-iot-control-architecture.md) §E2).
+### Cloud
+
+Schedule once daily just after farm-local midnight on a Linux worker.
+
+```sh
+python -m FarmTwin.cloud_weather site.json forecast.json --days 5
+```
+
+Example site.json
+
+```json
+{"farm":"demo","latitude":10.7,"longitude":76.7,"timezone":"Asia/Kolkata"}
+```
+
+Use the [Open-Meteo commercial endpoint](https://open-meteo.com/en/pricing) for
+business use. Inject OPEN_METEO_API_KEY from a cloud secret store. Without it the
+job uses the public endpoint for eligible non-commercial evaluation. Attribute
+[Open-Meteo](https://open-meteo.com/) in products displaying the data. Keep URLs
+with query parameters out of logs. Fetch time records retrieval, not model issue time.
+On failure retry with backoff using the job scheduler. The previous file survives.
+Transfer the completed file to the matching gateway via authenticated, encrypted
+sync. Scheduling, sync and infrastructure provisioning are operator responsibilities.
+
+### Edge
+
+```sh
+python -m FarmTwin.irrigation farm.json forecast.json
+```
+
+Run before the evening window and within six hours of a good reading taken within
+30 minutes of local midnight. Daily weather totals assume a start-of-day balance.
+Use the same site keys plus pump_lph, start_minute and end_minute (local minutes
+since midnight, one same-day window) and zones as shown in the example.
+Each zone needs a unique ID, calibrated root-zone volumetric theta, fc and wp,
+ISO measured_at with offset, quality "good", root_m, mad (allowable fraction),
+area_m2, flow_lph, efficiency and rain_fraction (fraction credited), ISO sown date
+and ordered stages of [duration in days, single Kc] covering the entire forecast.
+
+Read sequence in order. Times may include fractional minutes. Check balances for
+verify_rain, beyond_taw_mm and unserved_litres. Forecast rain can suppress a refill.
+Confirm it arrived before accepting that decision. Future days assume delivery.
+On nonzero exit discard the advisory and review current measurements manually.
+This model does not resolve intraday rain timing, pump curves or valve safety.
+See [§4.14](../../requirements.md) for validation gates.

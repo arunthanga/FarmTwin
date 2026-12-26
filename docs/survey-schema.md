@@ -346,9 +346,8 @@ Each zone is an irrigated area served by one valve and one emitter type.
 
 ### 4.7 Weather (`weather`)
 
-Weather/climate is sourced from **on-farm sensors** this phase; external feeds
-(IMD/NASA POWER/Open-Meteo) are out of scope, so `preferred_source` is a sensor source
-and there are no external-station reference fields.
+The survey identifies on-farm observation sources. Cloud forecasts use a
+separate runtime contract described in [§4.14](../requirements.md).
 
 ```json
 {

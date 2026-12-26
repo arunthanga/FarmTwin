@@ -189,12 +189,10 @@ https://doi.org/10.1061/(ASCE)0733-9496(2008)134:6(556)
 
 ---
 
-## 10. Weather data — `weather/` (on-farm sensors only, this phase)
+## 10. Weather and irrigation prediction
 
-This phase sources all weather/climate variables from **on-farm sensors** (AWS, rain
-gauge, soil-moisture probes) — see [17-weather-data-integration.md](17-weather-data-integration.md).
-**External cloud/API feeds are out of scope** (no NASA POWER, Open-Meteo, IMD, GEFS or
-ERA5).
+See the [weather runbook](17-weather-data-integration.md) and
+[requirements §4.14](../../requirements.md) for the papers, cloud feed and offline balance.
 
 ### [SUPPORTING] "ETo from POWER" (Agronomy 2021) — methodology only
 Cited for the FAO-56 ET methodology (validation of reference ETo against station data);

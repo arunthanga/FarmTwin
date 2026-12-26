@@ -317,17 +317,87 @@ move to C++ only if multi-site real-time demands it.
 (2008) Battle of the Water Sensor Networks (placement benchmark). *Latest:* information-theory
 placement, *Sensors* 22(2) 443 (2022); Branisavljević et al. (2011) sensor data validation.
 
-### 4.14 Weather data — `weather/` · **Planned (sensor-only this phase)**
+### 4.14 Cloud weather and automatic irrigation prediction · **Advisory baseline implemented**
 
-- `R-WX-1` Source weather/climate **only from on-farm sensors** (AWS, rain gauge,
-  soil-moisture probes) this phase; the source precedence collapses to on-farm sensor →
-  last-known-good → model estimate, feeding FAO-56 ET0. **External cloud/API feeds
-  (NASA POWER, Open-Meteo, IMD, GEFS/ERA5) and forecast-based look-ahead scheduling are
-  out of scope** and deferred to a later phase.
+- `R-WX-1` Preserve offline station, gauge and soil observations. Forecasts must never
+  overwrite measurements or fill observation gaps.
+- `R-WX-2` Schedule [cloud_weather.py](engine/FarmTwin/cloud_weather.py) in the cloud.
+  Fetch 1–7 local days of reference ET₀ and liquid rain (rain plus showers) via
+  [Open-Meteo](https://open-meteo.com/en/docs). Atomically publish a per-site
+  [forecast/v1](engine/FarmTwin/forecast.py) JSON file with coordinates, timezone,
+  provider, retrieval time and units. Reject gaps, wrong sites, incompatible units,
+  future timestamps and snapshots older than 24 hours.
+- `R-IRR-1` Run [irrigation.py](engine/FarmTwin/irrigation.py) offline. With volumetric
+  fractions and root depth Z in m, TAW = 1000(FC − WP)Z and initial depletion =
+  1000(FC − θ)Z bounded to [0, TAW]. Select single Kc by days since sowing. Project
+  depletion as previous closing depletion + Kc × ET₀ − effective rain, bounded to
+  [0, TAW]. Flag demand beyond TAW. These are potential crop needs. Retain the existing
+  dual Kcb/Ke stress simulation for calibrated studies.
+- `R-IRR-2` At projected depletion ≥ MAD × TAW, request refill to field capacity.
+  Rank by depletion / threshold, then zone ID. Gross litres = refill mm × m² /
+  efficiency. Allocate 60 × litres / measured L/h minutes sequentially inside one
+  evening window. Block flows above pump capacity, report unserved litres and carry
+  only allocated net water into tomorrow. Reinitialize daily with observed moisture.
+- `R-IRR-3` Advice only. Check actual rain, moisture, flow, pressure, source availability
+  and interlocks before irrigation. Invalid inputs stop prediction for manual review.
+  Preserve the independent sensor path.
 
-**Technology:** **Python** on-farm sensor adapters; offline-first with local cache.
-**White papers:** FAO-56 / ASCE-EWRI ET references (see §4.12). *Deferred:* NASA POWER,
-Open-Meteo, GEFS/ERA5 public-feed integration.
+**Technology decision.** Python 3.11/3.12 reuses FAO soil and efficiency functions.
+A scheduled HTTPS client and cached JSON isolate network failures from edge control.
+SQLite now stores local history and PostgreSQL consolidates records across farms.
+Add TimescaleDB
+if retention and query measurements justify it. Profile gateway workloads before a
+C++ port and require numerical parity with Python fixtures.
+
+**Evidence and next validation.** [Kuveskar et al., Table 7 and Eq. 12](https://doi.org/10.1145/3590837.3590845)
+motivate stage-specific ETc. Equal November halves average 0.55, conflicting with
+0.4625 in the text. Use daily stages and convert sensor moisture to mm before comparison.
+[UMN Extension](https://extension.umn.edu/natural-resources/conservation/agricultural-soil-and-water/irrigation/evapotranspiration-based-irrigation-scheduling-or-water-balance-method)
+supports root-zone accounting. [Farmagain](https://www.farmagain.co/technology) is a
+sensor integration reference only. The [ET controller study](https://ideas.repec.org/a/eee/agiwat/v98y2010i1p19-28.html)
+found under-application. Compare projected and metered litres, moisture and observed
+rain against timer and sensor-only baselines. Track rolling 30-day adequacy, excess
+water, missed thresholds and seasonal ET₀ error. Calibrate Kc, rooting depth, rain
+capture and flow locally. Next add forecast uncertainty, hydraulic and source limits
+and verified delivery feedback before considering trained models.
+See the [runbook](engine/docs/17-weather-data-integration.md).
+
+#### 4.14.1 Durable storage and Linux operations · **Implemented**
+
+- `R-DB-1` Use [storage.py](engine/FarmTwin/storage.py) with SQLite schema v1 on local
+  disk, WAL journaling, full synchronous commits and a ten-second busy timeout. Store
+  validated forecasts and each distinct advisory with its forecast ID, measured
+  root-zone inputs, crop configuration, balances and sequence. Deduplicate identical
+  content. Preserve all versions, including superseded plans. An advisory records
+  intent only. Actual irrigation and actuator telemetry remain future work.
+- `R-DB-2` Use Psycopg 3 and PostgreSQL table `farmtwin_events_v1` with JSONB,
+  event and receipt timestamps, a unique content ID and a farm/kind/time index.
+  Apply the idempotent v1 migration before sync. Do not put credentials in payloads.
+  A site worker owns one farm. The central database can accept multiple sites.
+- `R-DB-3` Replicate from SQLite to PostgreSQL every five minutes in transactions
+  of up to 100 pending events. Acknowledge only after remote commit. A failed batch
+  remains queued. Replay after restore must tolerate duplicates. Network or PostgreSQL
+  outages must not prevent planning with valid local data. Never plan from a stale
+  forecast or substitute a previous advisory when a job fails.
+- `R-OPS-1` Deploy Python 3.11–3.12 on Debian 12 or Ubuntu 24.04 with systemd.
+  Use a dedicated service identity, private state directory, local PostgreSQL peer
+  authentication by default and separate credential files for external services.
+  The weather and plan jobs default to 00:05 and 00:35 Asia/Kolkata. Configure the
+  farm timezone in both timers. The plan consumes fresh farm.json from the operator
+  or sensor gateway. This batch service requires no inbound HTTP port.
+- `R-OPS-2` Monitor failed jobs, SQLite integrity, queue depth, disk space and
+  current local plan date. Back up SQLite via the online backup API and PostgreSQL
+  with pg_dump. Store encrypted copies off-host and test recovery before production.
+  No automatic pruning. The operator schedules backups and sets retention.
+- `R-OPS-3` Verify restart persistence, interrupted sync, duplicate replay, farm
+  isolation on lookup, snapshot validation and restoration. See the
+  [Linux installation and recovery guide](infra/cloud/README.md) and
+  [database tests](engine/tests/test_storage.py).
+- `R-OPS-4` Build the deployment bundle from the repository root with
+  `python scripts/package_linux.py`. Ship `dist/FarmTwin-linux.tar.gz` containing
+  engine sources, tests, example inputs, installer and systemd units. Keep real farm
+  data, environment files and database backups outside the bundle. Install the
+  optional `postgres` dependency group on sync workers.
 
 ### 4.15 Edge / IoT / control — `edge/`, `control/`, `cloud/` · **Planned**
 
@@ -467,7 +537,8 @@ and the demo).
 | Optimizer | `optimize.py` | **Planned** | pymoo NSGA-II/III |
 | Digital twin / assimilation | `assimilation.py` | **Partial** | Iterated-EKF parameter calibration from sensor pressures/flows, QC fail-safe + innovation gating + governed write-back; EnKF deferred |
 | QC | `quality.py` | **Done** | B1-B6 + Hampel; `ioos_qc` optional backend |
-| Weather providers | `weather/` | **Planned** | On-farm sensors only (external feeds deferred) |
+| Weather and prediction | `cloud_weather.py`, `forecast.py`, `irrigation.py` | **Partial** | Forecast and advisory jobs implemented. Hardware integration planned |
+| Storage and Linux deployment | `storage.py`, `runtime.py`, `infra/cloud/` | **Implemented** | SQLite history, PostgreSQL replay, systemd jobs, installation and backup tooling |
 | Edge / IoT / control | `edge/`, `control/`, `cloud/` | **Planned** | LoRa, MQTT, solar |
 | EPANET `.inp` I/O | `preprocess.py` | **Partial** | WNTR-backed when installed; minimal built-in parser fallback |
 | FreeCAD workbench | — | **Planned** | JSON round-trip → viewer → workbench |
@@ -529,6 +600,5 @@ and [engine/docs/16](engine/docs/16-annotated-bibliography.md).
 - IOOS QARTOD; Hampel (1974), doi:10.1080/01621459.1974.10482962; Ostfeld et al. (2008) BWSN.
 
 **Weather / IoT (§4.14–4.15)**
-- Weather/climate is sensor-sourced this phase (on-farm AWS); external public feeds
-  deferred. ETo methodology per FAO-56 / ASCE-EWRI (§4.12).
+- Station observations and separate Open-Meteo projections per §4.14.
 - LoRaWAN IN865; OASIS MQTT v5; Eclipse Sparkplug B; W3C Web of Things; CoAP (RFC 7252).

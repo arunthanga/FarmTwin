@@ -13,3 +13,4 @@ numpy>=1.26,<2.0
 
 # ── Schema validation (FTS survey schema) ───────────────────────────
 jsonschema>=4.22
+tzdata; sys_platform == 'win32'

@@ -1,0 +1,18 @@
+[Unit]
+Description=FarmTwin upload pending events
+After=network-online.target postgresql.service
+
+[Service]
+Type=oneshot
+User=farmtwin
+StateDirectory=farmtwin
+StateDirectoryMode=0700
+UMask=0077
+Environment=DATABASE_URL=postgresql:///farmtwin
+EnvironmentFile=-/etc/farmtwin/database.env
+ExecStart=/opt/farmtwin/venv/bin/python -m FarmTwin.runtime sync
+TimeoutStartSec=2min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

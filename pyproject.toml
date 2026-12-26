@@ -14,11 +14,13 @@ authors = [{ name = "Arun T.", email = "arun@farmtwin.ai" }]
 # Core stays lean: only what the implemented engine imports at runtime
 # (R-NFR-9 — NumPy required; SciPy/matplotlib and accelerator backends optional).
 dependencies = [
+    "tzdata; sys_platform == 'win32'",
     "numpy>=1.26,<2.0",     # required: solver, richards, transient
     "jsonschema>=4.22",     # required: FTS survey-schema validation
 ]
 
 [project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.2,<4"]
 # Optional engine features (lazy-imported; the engine degrades gracefully without them).
 science = [
     "scipy>=1.12,<2.0",     # richards.py adaptive ODE integrator (explicit fallback otherwise)
@@ -53,6 +55,9 @@ package-dir = { "" = "engine" }
 [tool.setuptools.packages.find]
 where = ["engine"]
 include = ["FarmTwin*"]
+
+[tool.setuptools.package-data]
+FarmTwin = ["schemas/*.json"]
 
 # ─── Ruff ────────────────────────────────────────────────────────────
 

@@ -1,0 +1,20 @@
+[Unit]
+Description=FarmTwin daily irrigation advisory
+After=farmtwin-weather.service
+StartLimitIntervalSec=1h
+StartLimitBurst=10
+
+[Service]
+Type=oneshot
+User=farmtwin
+StateDirectory=farmtwin
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=5min
+ExecStart=/opt/farmtwin/venv/bin/python -m FarmTwin.runtime plan
+TimeoutStartSec=2min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

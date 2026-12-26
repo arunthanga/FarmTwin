@@ -1,0 +1,9 @@
+[Unit]
+Description=FarmTwin scheduled plan
+
+[Timer]
+OnCalendar=*-*-* 00:35:00 Asia/Kolkata
+Persistent=true
+
+[Install]
+WantedBy=timers.target

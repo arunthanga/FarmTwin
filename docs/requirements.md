@@ -442,29 +442,13 @@ All six must pass for PASS flag. Any failure → SUSPECT or FAIL; FAIL data excl
 
 ---
 
-## 10. Weather Data (on-farm sensors only, this phase)
+## 10. Weather and irrigation prediction
 
-**Scope:** weather/climate is sourced **only from on-farm sensors** this phase. External
-cloud/API weather feeds are **out of scope** (no IMD API, Open-Meteo, NASA POWER, GEFS or
-ERA5).
-
-**Technology:** Python `weather/` module reading on-farm sensor sources; offline-first
-with local cache. No outbound HTTP weather client.
-
-**Source precedence (highest to lowest priority):**
-
-1. On-farm AWS (Campbell Scientific or Davis instruments) + rain gauge — highest spatial accuracy
-2. Last-known-good cached sensor value
-3. Conservative model estimate (flagged lower-confidence)
-
-**Functional requirements:**
-
-- All weather variables read from on-farm sensors; each carries a `source_tag` and `quality_flag` passed to FAO-56 inputs
-- Missing variables fall back to last-known-good, then model estimate — never to an external feed
-- No forecast-driven look-ahead scheduling this phase (no external forecast source)
-
-**Deferred (later phase):** IMD API, Open-Meteo (ERA5 + forecast), NASA POWER, GEFS/ERA5
-integration and their design-climate/forecast features.
+Follow [engine requirements §4.14](../requirements.md). Station observations retain
+quality and source flags. Prefer last-known-good then a flagged estimate for station gaps.
+The separate offline planner requires a cloud forecast and fresh measured soil
+state. Its daily advisory credits effective rain. The 48-hour rain gate and equipment
+checks remain future control requirements.
 
 ---
 
